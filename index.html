@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BLOC | Pro Manager</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;900&display=swap" rel="stylesheet">
+    <style>
+        body { background-color: #030303; font-family: 'Inter', sans-serif; color: white; height: 100vh; margin: 0; display: flex; overflow: hidden; }
+        #sidebar { transition: transform 0.3s ease; z-index: 50; width: 320px; background: #070707; border-right: 1px solid rgba(255,255,255,0.05); }
+        @media (max-width: 1024px) { #sidebar { position: absolute; height: 100%; transform: translateX(-100%); } #sidebar.open { transform: translateX(0); } }
+        .main-content { flex: 1; display: flex; flex-direction: column; padding: 20px; gap: 20px; overflow-y: auto; }
+        .glass { background: rgba(255, 255, 255, 0.02); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.06); border-radius: 24px; padding: 20px; }
+        .obj-card { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.05); padding: 12px; border-radius: 12px; margin-bottom: 8px; cursor: pointer; position: relative; transition: 0.2s; group; }
+        .obj-card.active { border-color: #6366f1; background: rgba(99, 102, 241, 0.1); }
+        .btn-delete { opacity: 0; transition: 0.2s; color: #ef4444; }
+        .obj-card:hover .btn-delete { opacity: 1; }
+        .editable { border-bottom: 1px dashed rgba(255,255,255,0.2); outline: none; min-width: 50px; display: inline-block; }
+        input[type=range] { -webkit-appearance: none; width: 100%; background: transparent; height: 24px; }
+        input[type=range]::-webkit-slider-runnable-track { height: 4px; background: rgba(255,255,255,0.1); border-radius: 2px; }
+        input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; height: 16px; width: 16px; border-radius: 50%; background: #fff; margin-top: -6px; border: 2px solid #6366f1; }
+        .ring-segment { fill: none; stroke-width: 14; stroke-linecap: round; stroke-dasharray: 146.6 440; transition: stroke-dasharray 0.5s ease; }
+    </style>
+</head>
+<body>
+    <div id="sidebar" class="p-6 flex flex-col">
+        <div class="flex justify-between items-center mb-8">
+            <h2 class="text-2xl font-black italic tracking-tighter uppercase">BLOC<span class="text-indigo-500">.</span></h2>
+            <button onclick="toggleSidebar()" class="lg:hidden text-white text-xl">✕</button>
+        </div>
+        <div id="objects-list" class="flex-1 overflow-y-auto pr-2"></div>
+        <button onclick="addNewObject()" class="mt-4 w-full bg-indigo-600 text-white text-[10px] font-black py-4 rounded-xl uppercase tracking-widest hover:bg-indigo-500 transition">
+            + Новый проект
+        </button>
+    </div>
+
+    <div class="main-content">
+        <div class="flex items-center justify-between lg:hidden mb-2">
+            <button onclick="toggleSidebar()" class="bg-white/5 p-2 rounded-lg border border-white/10">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+            </button>
+        </div>
+
+        <div id="top-bar-ui" class="glass flex flex-col lg:flex-row justify-between lg:items-center gap-6 px-8 py-5" style="display:none;">
+            <div class="flex flex-col lg:flex-row lg:gap-10 gap-5">
+                <div>
+                    <span class="text-[8px] text-indigo-500 font-black uppercase block mb-1 tracking-widest">Группа</span>
+                    <h3 id="ui-group" contenteditable="true" oninput="updateCurrentData()" class="text-sm font-bold uppercase editable">---</h3>
+                </div>
+                <div class="hidden lg:block w-px h-8 bg-white/10 self-center"></div>
+                <div>
+                    <span class="text-[8px] text-gray-500 font-black uppercase block mb-1 tracking-widest">Объект</span>
+                    <h3 id="ui-name" contenteditable="true" oninput="updateCurrentData()" class="text-sm font-bold uppercase editable">---</h3>
+                </div>
+                <div class="hidden lg:block w-px h-8 bg-white/10 self-center"></div>
+                <div>
+                    <span class="text-[8px] text-amber-500 font-black uppercase block mb-1 tracking-widest">Проблема</span>
+                    <p id="ui-problem" contenteditable="true" oninput="updateCurrentData()" class="text-sm font-bold text-amber-200 editable uppercase">---</p>
+                </div>
+            </div>
+            <div class="bg-indigo-500/5 border border-indigo-500/10 px-5 py-2 rounded-xl">
+                <span class="text-[8px] text-indigo-400 font-black uppercase block mb-1 tracking-widest">Дедлайн</span>
+                <p id="ui-deadline" contenteditable="true" oninput="updateCurrentData()" class="text-sm font-black editable">---</p>
+            </div>
+        </div>
+
+        <div id="dashboard-main" class="grid grid-cols-1 lg:grid-cols-12 gap-6" style="display:none;">
+            <div class="lg:col-span-3 glass flex flex-col items-center justify-center py-10">
+                <div class="relative w-44 h-44 lg:w-52 lg:h-52">
+                    <svg viewBox="0 0 200 200" class="w-full h-full transform -rotate-90">
+                        <circle cx="100" cy="100" r="70" stroke="rgba(255,255,255,0.02)" stroke-width="14" fill="none" />
+                        <circle id="seg-1" cx="100" cy="100" r="70" class="ring-segment" stroke="#10b981" />
+                        <circle id="seg-2" cx="100" cy="100" r="70" class="ring-segment" stroke="#6366f1" style="transform: rotate(120deg); transform-origin: 50% 50%;" />
+                        <circle id="seg-3" cx="100" cy="100" r="70" class="ring-segment" stroke="#a855f7" style="transform: rotate(240deg); transform-origin: 50% 50%;" />
+                    </svg>
+                    <div class="absolute inset-0 flex flex-col items-center justify-center">
+                        <span id="ui-total-perc" class="text-5xl font-black italic">0%</span>
+                    </div>
+                </div>
+                <div class="mt-8 flex flex-row lg:flex-col justify-around lg:justify-start gap-4 lg:gap-3 w-full px-6">
+                    <div class="flex flex-col lg:flex-row justify-between items-center text-[10px] font-black uppercase"><span class="text-emerald-500">I. Черновой</span><span id="leg-1">0%</span></div>
+                    <div class="flex flex-col lg:flex-row justify-between items-center text-[10px] font-black uppercase"><span class="text-indigo-400">II. Чистовой</span><span id="leg-2">0%</span></div>
+                    <div class="flex flex-col lg:flex-row justify-between items-center text-[10px] font-black uppercase"><span class="text-purple-400">III. Финиш</span><span id="leg-3">0%</span></div>
+                </div>
+            </div>
+            <div class="lg:col-span-9 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5" id="task-columns">
+                <div class="flex flex-col gap-3" id="col-1"></div>
+                <div class="flex flex-col gap-3 lg:border-x lg:border-white/5 lg:px-5" id="col-2"></div>
+                <div class="flex flex-col gap-3" id="col-3"></div>
+            </div>
+        </div>
+        
+        <div id="empty-state" class="flex-1 flex flex-col items-center justify-center text-gray-600">
+            <p class="text-xs uppercase tracking-[0.3em] font-black">Выберите или создайте проект</p>
+        </div>
+    </div>
+
+    <script>
+        let objects = JSON.parse(localStorage.getItem('bloc_v4')) || [];
+        let activeId = objects.length > 0 ? objects[0].id : null;
+
+        const taskNames = ["Электромонтаж", "Кондиционеры", "Штукатурка", "Водопровод", "Гидроизоляция", "ГКЛ Короба", "Шпатлевка", "Обои", "Плитка", "Ванна", "Ламинат", "Балкон", "Потолки", "Розетки", "Двери", "Плинтус", "Сантехника", "Клининг"];
+
+        function toggleSidebar() { document.getElementById('sidebar').classList.toggle('open'); }
+
+        function renderSidebar() {
+            const list = document.getElementById('objects-list');
+            list.innerHTML = '';
+            const groups = {};
+            objects.forEach(obj => {
+                if (!groups[obj.group]) groups[obj.group] = [];
+                groups[obj.group].push(obj);
+            });
+
+            Object.keys(groups).sort().forEach(groupName => {
+                list.innerHTML += `
+                    <div class="flex justify-between items-center mt-6 mb-2 px-1">
+                        <span class="text-[9px] font-black text-indigo-500 uppercase tracking-widest">${groupName}</span>
+                        <button onclick="addNewObject('${groupName}')" class="text-[10px] text-gray-500 hover:text-white font-bold transition">[+]</button>
+                    </div>`;
+                groups[groupName].forEach(obj => {
+                    const total = Math.round(obj.tasks.reduce((acc, t) => acc + t.p, 0) / 18);
+                    list.innerHTML += `
+                        <div class="obj-card ${obj.id === activeId ? 'active' : ''}" onclick="switchObject(${obj.id})">
+                            <div class="flex justify-between items-center">
+                                <p class="text-[11px] font-bold truncate pr-4">${obj.name}</p>
+                                <button onclick="deleteObject(event, ${obj.id})" class="btn-delete text-[10px]">✕</button>
+                            </div>
+                            <div class="flex justify-between items-center mt-2">
+                                <div class="h-[2px] bg-white/5 flex-1 rounded-full overflow-hidden mr-3">
+                                    <div class="h-full bg-indigo-500" style="width: ${total}%"></div>
+                                </div>
+                                <span class="text-[9px] font-black italic">${total}%</span>
+                            </div>
+                        </div>
+                    `;
+                });
+            });
+        }
+
+        function switchObject(id) {
+            activeId = id;
+            const obj = objects.find(o => o.id === id);
+            if (!obj) {
+                document.getElementById('top-bar-ui').style.display = 'none';
+                document.getElementById('dashboard-main').style.display = 'none';
+                document.getElementById('empty-state').style.display = 'flex';
+                renderSidebar();
+                return;
+            }
+
+            document.getElementById('top-bar-ui').style.display = 'flex';
+            document.getElementById('dashboard-main').style.display = 'grid';
+            document.getElementById('empty-state').style.display = 'none';
+
+            document.getElementById('ui-group').innerText = obj.group;
+            document.getElementById('ui-name').innerText = obj.name;
+            document.getElementById('ui-problem').innerText = obj.problem;
+            document.getElementById('ui-deadline').innerText = obj.deadline;
+
+            for(let i=1; i<=3; i++) {
+                const col = document.getElementById(`col-${i}`);
+                const titles = ["I. Черновой", "II. Чистовой", "III. Финишный"];
+                col.innerHTML = `<h4 class="text-[9px] font-black uppercase text-gray-500 tracking-widest mb-3">${titles[i-1]}</h4>`;
+                obj.tasks.filter(t => t.s === i).forEach(task => {
+                    col.innerHTML += `
+                        <div class="glass !p-3 hover:border-white/20 transition">
+                            <div class="flex justify-between mb-1">
+                                <span class="text-[10px] font-bold text-gray-400 uppercase">${task.t}</span>
+                                <span id="pl-${task.id}" class="text-[10px] font-black">${task.p}%</span>
+                            </div>
+                            <input type="range" min="0" max="100" value="${task.p}" oninput="fastUpdate(${task.id}, this.value)">
+                        </div>
+                    `;
+                });
+            }
+            renderSidebar();
+            updateGauges();
+        }
+
+        function fastUpdate(tid, val) {
+            const obj = objects.find(o => o.id === activeId);
+            obj.tasks.find(t => t.id === tid).p = parseInt(val);
+            document.getElementById(`pl-${tid}`).innerText = val + '%';
+            updateGauges();
+            saveToStorage();
+        }
+
+        function updateGauges() {
+            const obj = objects.find(o => o.id === activeId);
+            let total = 0; const sSums = {1:0, 2:0, 3:0};
+            obj.tasks.forEach(t => { total += t.p; sSums[t.s] += t.p; });
+            document.getElementById('ui-total-perc').innerText = Math.round(total / 18) + '%';
+            for(let i=1; i<=3; i++) {
+                const p = Math.round(sSums[i] / 6);
+                document.getElementById(`seg-${i}`).style.strokeDasharray = `${(p/100) * 146.6} 440`;
+                document.getElementById(`leg-${i}`).innerText = p + '%';
+            }
+        }
+
+        function updateCurrentData() {
+            const obj = objects.find(o => o.id === activeId);
+            obj.group = document.getElementById('ui-group').innerText;
+            obj.name = document.getElementById('ui-name').innerText;
+            obj.problem = document.getElementById('ui-problem').innerText;
+            obj.deadline = document.getElementById('ui-deadline').innerText;
+            saveToStorage();
+            renderSidebar();
+        }
+
+        function addNewObject(groupName = "Новая группа") {
+            const id = Date.now();
+            const newObj = { 
+                id, group: groupName, name: "Новый адрес", problem: "Нет проблем", deadline: "01.01", 
+                tasks: Array.from({length: 18}, (_, i) => ({ id: id+i, s: i < 6 ? 1 : i < 12 ? 2 : 3, t: taskNames[i], p: 0 }))
+            };
+            objects.push(newObj);
+            saveToStorage();
+            switchObject(id);
+        }
+
+        function deleteObject(event, id) {
+            event.stopPropagation();
+            if (confirm("Удалить этот проект?")) {
+                objects = objects.filter(o => o.id !== id);
+                if (activeId === id) activeId = objects.length > 0 ? objects[0].id : null;
+                saveToStorage();
+                switchObject(activeId);
+            }
+        }
+
+        function saveToStorage() { localStorage.setItem('bloc_v4', JSON.stringify(objects)); }
+
+        // Start
+        if (activeId) switchObject(activeId); else renderSidebar();
+    </script>
+</body>
+</html>
